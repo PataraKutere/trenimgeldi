@@ -1,1 +1,311 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trenim Geldi — YHT Varış & Rötar Takibi</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --panel: #121a2b;
+      --panel-2: #182238;
+      --text: #f3f6fc;
+      --muted: #9aa7bf;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --late: #ef4444;
+      --border: rgba(255, 255, 255, 0.09);
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(34, 197, 94, 0.08), transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 18px;
+    }
+
+    .brand h1 {
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .brand p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 6px;
+    }
+
+    .status-box {
+      text-align: right;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .status-box strong {
+      display: block;
+      color: var(--text);
+      font-size: 0.95rem;
+      margin-top: 2px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #06101d;
+      border-color: var(--accent);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .train-no {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .station-tag {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: var(--accent);
+    }
+
+    .origin {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .times {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      background: var(--panel-2);
+      padding: 12px;
+      border-radius: 12px;
+    }
+
+    .times span {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .times strong {
+      font-size: 1.05rem;
+    }
+
+    .delay {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .delay.late {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .delay.ontime {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.3);
+    }
+
+    .foot {
+      margin-top: 22px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Trenim Geldi <span class="badge">YHT RÖTAR EKRANI</span></h1>
+        <p>Söğütlüçeşme ve Bostancı gelen YHT beklenen varış ve gecikme görünümü</p>
+      </div>
+      <div class="status-box">
+        <span>Son güncelleme</span>
+        <strong id="last-update">22.58</strong>
+      </div>
+    </header>
+
+    <div class="controls">
+      <button class="tab-btn active" data-station="ALL">Tüm İstasyonlar</button>
+      <button class="tab-btn" data-station="Söğütlüçeşme">Söğütlüçeşme</button>
+      <button class="tab-btn" data-station="Bostancı">Bostancı</button>
+    </div>
+
+    <div class="grid" id="train-list"></div>
+
+    <div class="foot">
+      <strong>Not:</strong> Sayfa tarayıcı üzerinden çalışır; veri kaynağı bağlantısı eklendiğinde seferler ve rötar süreleri canlı olarak listelenir.
+    </div>
+  </div>
+
+  <script>
+    // İleride canlı veri kaynağı bağlandığında bu dizi güncellenecek
+    const sampleTrains = [
+      {
+        trainNo: "81023",
+        origin: "Ankara Gar",
+        station: "Söğütlüçeşme",
+        scheduled: "22.58",
+        expected: "23.06",
+        delayMin: 8,
+        updatedAt: "22.58"
+      }
+    ];
+
+    const listEl = document.getElementById("train-list");
+    const updateEl = document.getElementById("last-update");
+    const buttons = document.querySelectorAll(".tab-btn");
+
+    function renderTrains(filterStation = "ALL") {
+      const filtered = filterStation === "ALL"
+        ? sampleTrains
+        : sampleTrains.filter(t => t.station === filterStation);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="card"><p class="origin">Bu istasyon için gösterilecek kayıt bulunmuyor.</p></div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(t => {
+        const isLate = t.delayMin > 0;
+        const delayText = isLate ? `+${t.delayMin} dk tehirli` : "Zamanında";
+        return `
+          <article class="card">
+            <div class="card-top">
+              <div class="train-no">YHT #${t.trainNo}</div>
+              <div class="station-tag">${t.station}</div>
+            </div>
+            <div class="origin">Kalkış: <strong>${t.origin}</strong></div>
+            <div class="times">
+              <div>
+                <span>Tarifeli Varış</span>
+                <strong>${t.scheduled}</strong>
+              </div>
+              <div>
+                <span>Beklenen Varış</span>
+                <strong>${t.expected}</strong>
+              </div>
+            </div>
+            <div class="delay ${isLate ? "late" : "ontime"}">
+              <span>${delayText}</span>
+              <span>Güncel: ${t.updatedAt}</span>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      updateEl.textContent = filtered[0].updatedAt;
+    }
+
+    buttons.forEach(btn => {
+      btn.addEventListener("click", () => {
+        buttons.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderTrains(btn.dataset.station);
+      });
+    });
+
+    renderTrains("ALL");
+  </script>
+</body>
+</html>

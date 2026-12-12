@@ -281,8 +281,14 @@
       resize: vertical;
     }
 
-    .apply-btn {
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       margin-top: 10px;
+    }
+
+    .apply-btn {
       background: var(--ok);
       color: #06130b;
       border: none;
@@ -291,6 +297,23 @@
       font-size: 0.86rem;
       font-weight: 700;
       cursor: pointer;
+    }
+
+    .copy-json-btn {
+      background: var(--panel-2);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .import-msg {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
     }
   </style>
 </head>
@@ -333,9 +356,13 @@
 
     <details class="importer">
       <summary>Tablo metnini yapıştırarak listeyi güncelle</summary>
-      <p>Söğütlüçeşme veya Bostancı tablosunu kopyalayıp yapıştır. Yeni istasyon bloğu eklerken başına <code>söğütlüçeşme;</code> veya <code>bostancı;</code> yaz.</p>
-      <textarea id="raw-input" placeholder="Örn:&#10;81023	YHT	YHT ANKARA-SÖĞÜTLÜÇEŞME	22:58	23:09"></textarea>
-      <button class="apply-btn" id="apply-btn" type="button">Listeyi Güncelle</button>
+      <p>Söğütlüçeşme veya Bostancı tablosunu doğrudan kopyalayıp yapıştır. İstersen başına <code>söğütlüçeşme;</code> veya <code>bostancı;</code> yazabilirsin; yazmasan da güzergahtan otomatik tanınır.</p>
+      <textarea id="raw-input" placeholder="TCDD tablosundan kopyaladığın metni buraya yapıştır..."></textarea>
+      <div class="btn-row">
+        <button class="apply-btn" id="apply-btn" type="button">Listeyi Güncelle</button>
+        <button class="copy-json-btn" id="copy-json-btn" type="button">data.json Olarak Kopyala</button>
+      </div>
+      <div class="import-msg" id="import-msg"></div>
     </details>
   </div>
 
@@ -465,49 +492,104 @@ bostancı;
       }).filter(r => /^\d{4,6}$/.test(r.trainNo) && r.scheduled);
     }
 
+    function parseSingleLineRow(line, station) {
+      const m = /^(\d{4,6})\s+(.+?)\s+(\d{1,2}:\d{2})\s+(.+)$/.exec(line);
+      if (!m) return null;
+      const trainNo = m[1];
+      let middle = m[2].trim();
+      const scheduled = m[3];
+      const expectedRaw = m[4].trim();
+
+      middle = middle
+        .replace(/^(YHT|ANKARA EKSPRESİ|EKSPRES)\s+/i, "")
+        .trim();
+
+      return {
+        station,
+        trainNo,
+        trainType: "YHT",
+        route: middle || "-",
+        scheduled,
+        expectedRaw
+      };
+    }
+
     function parseTrains(rawText) {
       let currentStation = "Söğütlüçeşme";
       const rows = [];
-      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const lines = rawText
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(l => l && !/^tren\s*no/i.test(l) && !/^\(click to sort/i.test(l) && !/^tren\s*adı/i.test(l) && !/^güzergah/i.test(l) && !/^kalkış/i.test(l) && !/^beklenen/i.test(l));
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const lower = line.toLowerCase();
-        if (lower.startsWith("söğütlüçeşme")) {
+
+        if (/^söğütlüçeşme\s*;?$/.test(lower)) {
           currentStation = "Söğütlüçeşme";
           continue;
         }
-        if (lower.startsWith("bostancı")) {
+        if (/^bostancı\s*;?$/.test(lower)) {
           currentStation = "Bostancı";
           continue;
         }
-        if (lower.startsWith("tren no") || lower.startsWith("(click to sort")) {
-          continue;
-        }
 
-        const parts = line.split(/\t+|\s{2,}/).map(p => p.trim()).filter(Boolean);
-        if (/^\d{4,6}$/.test(parts[0]) && parts.length >= 5) {
+        // 1) Tab veya 2+ boşlukla ayrılmış tek satır
+        const tabParts = line.split(/\t+|\s{2,}/).map(p => p.trim()).filter(Boolean);
+        if (/^\d{4,6}$/.test(tabParts[0]) && tabParts.length >= 5) {
           rows.push({
             station: currentStation,
-            trainNo: parts[0],
+            trainNo: tabParts[0],
             trainType: "YHT",
-            route: parts[2],
-            scheduled: parts[3],
-            expectedRaw: parts.slice(4).join(" ")
+            route: tabParts[2],
+            scheduled: tabParts[3],
+            expectedRaw: tabParts.slice(4).join(" ")
           });
           continue;
         }
 
-        if (/^\d{4,6}$/.test(line) && i + 4 < lines.length) {
-          rows.push({
-            station: currentStation,
-            trainNo: line,
-            trainType: "YHT",
-            route: lines[i + 2],
-            scheduled: lines[i + 3],
-            expectedRaw: lines[i + 4]
-          });
-          i += 4;
+        // 2) Tek boşlukla birleşmiş tek satır (ör: "81023 YHT YHT ANKARA-SÖĞÜTLÜÇEŞME 22:58 23:09")
+        const singleParsed = parseSingleLineRow(line, currentStation);
+        if (singleParsed) {
+          rows.push(singleParsed);
+          continue;
+        }
+
+        // 3) Alt alta çok satırlı kopyalama (4 veya 5 satır)
+        if (/^\d{4,6}$/.test(line)) {
+          const next1 = lines[i + 1] || "";
+          const next2 = lines[i + 2] || "";
+          const next3 = lines[i + 3] || "";
+          const next4 = lines[i + 4] || "";
+
+          // 5 satırlı klasik yapı: No / Tip / Güzergah / Saat / Beklenen
+          if (/^\d{1,2}:\d{2}$/.test(next3)) {
+            rows.push({
+              station: currentStation,
+              trainNo: line,
+              trainType: "YHT",
+              route: next2,
+              scheduled: next3,
+              expectedRaw: next4 || "-"
+            });
+            i += 4;
+            continue;
+          }
+
+          // 4 satırlı yapı: No / Güzergah / Saat / Beklenen
+          if (/^\d{1,2}:\d{2}$/.test(next2)) {
+            rows.push({
+              station: currentStation,
+              trainNo: line,
+              trainType: "YHT",
+              route: next1,
+              scheduled: next2,
+              expectedRaw: next3 || "-"
+            });
+            i += 3;
+            continue;
+          }
         }
       }
 
@@ -540,6 +622,7 @@ bostancı;
     const listEl = document.getElementById("train-list");
     const countEl = document.getElementById("count-info");
     const sourceEl = document.getElementById("source-info");
+    const importMsgEl = document.getElementById("import-msg");
 
     function render() {
       const q = searchQuery.trim().toLowerCase();
@@ -596,7 +679,7 @@ bostancı;
           render();
         }
       } catch (_) {
-        // data.json yoksa veya okunamazsa sessizce mevcut veriye düş
+        // data.json yoksa mevcut veride kal
       }
     }
 
@@ -625,10 +708,34 @@ bostancı;
 
     document.getElementById("apply-btn").addEventListener("click", () => {
       const txt = document.getElementById("raw-input").value.trim();
-      if (!txt) return;
-      allTrains = parseTrains(txt);
+      if (!txt) {
+        importMsgEl.textContent = "Önce kutuya tablo metni yapıştır.";
+        return;
+      }
+      const parsed = parseTrains(txt);
+      if (parsed.length === 0) {
+        importMsgEl.textContent = "Metinden sefer satırı okunamadı; mevcut liste korundu.";
+        return;
+      }
+      allTrains = parsed;
       sourceEl.textContent = "Kaynak: Yapıştırılan veri";
+      importMsgEl.textContent = `${parsed.length} sefer başarıyla işlendi.`;
       render();
+    });
+
+    document.getElementById("copy-json-btn").addEventListener("click", async () => {
+      const txt = document.getElementById("raw-input").value.trim();
+      if (!txt) {
+        importMsgEl.textContent = "Önce kutuya tablo metni yapıştır.";
+        return;
+      }
+      const jsonStr = JSON.stringify({ rawText: txt }, null, 2);
+      try {
+        await navigator.clipboard.writeText(jsonStr);
+        importMsgEl.textContent = "data.json içeriği panoya kopyalandı; GitHub'daki data.json dosyasına yapıştırabilirsin.";
+      } catch (_) {
+        importMsgEl.textContent = "Panoya kopyalanamadı; metni elle kopyalayabilirsin.";
+      }
     });
 
     render();

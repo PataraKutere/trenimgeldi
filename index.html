@@ -302,7 +302,7 @@
         <p>ebilet.tcddtasimacilik.gov.tr/trenim-nerede Beklenen Tarih ve Saat görünümü</p>
       </div>
       <div class="status-box">
-        <span>Görünen Sefer</span>
+        <span id="source-info">Kaynak: Dahili veri</span>
         <strong id="count-info">0 sefer</strong>
       </div>
     </header>
@@ -340,6 +340,8 @@
   </div>
 
   <script>
+    const DATA_JSON_URL = "./data.json";
+
     const INITIAL_TEXT = `
 söğütlüçeşme;
 22001	ANKARA EKSPRESİ	ANKARA-HALKALI	06:26	-
@@ -444,6 +446,25 @@ bostancı;
       };
     }
 
+    function normalizeRecords(rawList) {
+      return rawList.map(r => {
+        const station = r.station || "Söğütlüçeşme";
+        const trainNo = String(r.trainNo || "").replace(/^#/, "").trim();
+        const route = String(r.route || "").trim();
+        const scheduled = String(r.scheduled || "").trim();
+        const expectedRaw = String(r.expectedRaw ?? r.expected ?? "-").trim();
+        return {
+          station,
+          trainNo,
+          trainType: "YHT",
+          route,
+          scheduled,
+          expectedRaw,
+          info: evaluateRow(scheduled, expectedRaw)
+        };
+      }).filter(r => /^\d{4,6}$/.test(r.trainNo) && r.scheduled);
+    }
+
     function parseTrains(rawText) {
       let currentStation = "Söğütlüçeşme";
       const rows = [];
@@ -496,6 +517,21 @@ bostancı;
       }));
     }
 
+    function parseJsonPayload(payload) {
+      if (Array.isArray(payload)) {
+        return normalizeRecords(payload);
+      }
+      if (payload && typeof payload === "object") {
+        if (Array.isArray(payload.trains)) {
+          return normalizeRecords(payload.trains);
+        }
+        if (typeof payload.rawText === "string" && payload.rawText.trim()) {
+          return parseTrains(payload.rawText);
+        }
+      }
+      return [];
+    }
+
     let allTrains = parseTrains(INITIAL_TEXT);
     let activeStation = "ALL";
     let activeState = "ACTIVE";
@@ -503,6 +539,7 @@ bostancı;
 
     const listEl = document.getElementById("train-list");
     const countEl = document.getElementById("count-info");
+    const sourceEl = document.getElementById("source-info");
 
     function render() {
       const q = searchQuery.trim().toLowerCase();
@@ -547,6 +584,22 @@ bostancı;
       `).join("");
     }
 
+    async function loadDataJson() {
+      try {
+        const res = await fetch(`${DATA_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const json = await res.json();
+        const parsed = parseJsonPayload(json);
+        if (parsed.length > 0) {
+          allTrains = parsed;
+          sourceEl.textContent = "Kaynak: data.json";
+          render();
+        }
+      } catch (_) {
+        // data.json yoksa veya okunamazsa sessizce mevcut veriye düş
+      }
+    }
+
     document.querySelectorAll("#station-tabs .tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#station-tabs .tab-btn").forEach(b => b.classList.remove("active"));
@@ -574,10 +627,12 @@ bostancı;
       const txt = document.getElementById("raw-input").value.trim();
       if (!txt) return;
       allTrains = parseTrains(txt);
+      sourceEl.textContent = "Kaynak: Yapıştırılan veri";
       render();
     });
 
     render();
+    loadDataJson();
   </script>
 </body>
 </html>

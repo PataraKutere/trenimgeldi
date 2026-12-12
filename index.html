@@ -45,7 +45,7 @@
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 20px 22px;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
 
     .brand h1 {
@@ -84,65 +84,6 @@
       color: var(--text);
       font-size: 0.95rem;
       margin-top: 2px;
-    }
-
-    .diag-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px 16px;
-      margin-bottom: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .diag-top {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .diag-title {
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--accent);
-    }
-
-    .fetch-btn {
-      background: var(--accent);
-      color: #06101d;
-      border: none;
-      padding: 7px 14px;
-      border-radius: 10px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .diag-log {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.8rem;
-      line-height: 1.45;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: var(--panel-2);
-      color: #fde68a;
-      border: 1px solid rgba(245, 158, 11, 0.25);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .diag-log.ok {
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.3);
-    }
-
-    .diag-log.err {
-      color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
     }
 
     .toolbar {
@@ -366,14 +307,6 @@
       </div>
     </header>
 
-    <section class="diag-box">
-      <div class="diag-top">
-        <span class="diag-title">CORS Proxy Veri Çekme Durumu</span>
-        <button class="fetch-btn" id="fetch-now-btn" type="button">Proxy ile Çek</button>
-      </div>
-      <div class="diag-log" id="fetch-log">Ücretsiz CORS proxy denemesi başlatılıyor...</div>
-    </section>
-
     <div class="toolbar">
       <div class="controls" id="station-tabs">
         <button class="tab-btn active" data-station="ALL">Tümü</button>
@@ -407,24 +340,6 @@
   </div>
 
   <script>
-    const TARGET_URL = "https://ebilet.tcddtasimacilik.gov.tr/trenim-nerede";
-
-    const PROXY_BUILDERS = [
-      {
-        name: "corsproxy.io",
-        buildUrl: (url) => `https://corsproxy.io/?${encodeURIComponent(url)}`,
-        extractText: async (res) => await res.text()
-      },
-      {
-        name: "allorigins.win",
-        buildUrl: (url) => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
-        extractText: async (res) => {
-          const data = await res.json();
-          return typeof data.contents === "string" ? data.contents : "";
-        }
-      }
-    ];
-
     const INITIAL_TEXT = `
 söğütlüçeşme;
 22001	ANKARA EKSPRESİ	ANKARA-HALKALI	06:26	-
@@ -588,12 +503,6 @@ bostancı;
 
     const listEl = document.getElementById("train-list");
     const countEl = document.getElementById("count-info");
-    const logEl = document.getElementById("fetch-log");
-
-    function setLog(text, type = "") {
-      logEl.textContent = text;
-      logEl.className = "diag-log" + (type ? ` ${type}` : "");
-    }
 
     function render() {
       const q = searchQuery.trim().toLowerCase();
@@ -638,46 +547,6 @@ bostancı;
       `).join("");
     }
 
-    async function fetchViaProxies() {
-      const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      const attempts = [];
-
-      for (const proxy of PROXY_BUILDERS) {
-        const proxyUrl = proxy.buildUrl(TARGET_URL);
-        try {
-          const res = await fetch(proxyUrl, { method: "GET", cache: "no-store" });
-          const text = await proxy.extractText(res);
-
-          if (!res.ok) {
-            attempts.push(`• ${proxy.name}: HTTP ${res.status} (${text.slice(0, 120)})`);
-            continue;
-          }
-
-          const parsed = parseTrains(text);
-          if (parsed.length > 0) {
-            allTrains = parsed;
-            render();
-            setLog(
-              `[${nowStr}] Başarılı (${proxy.name}): ${parsed.length} sefer kaydı ayrıştırıldı.`,
-              "ok"
-            );
-            return;
-          }
-
-          attempts.push(
-            `• ${proxy.name}: HTTP ${res.status} yanıt geldi fakat sefer satırı bulunamadı (ilk 140 karakter: ${text.slice(0, 140)})`
-          );
-        } catch (err) {
-          attempts.push(`• ${proxy.name}: ${err.name}: ${err.message}`);
-        }
-      }
-
-      setLog(
-        `[${nowStr}] Ücretsiz CORS proxy denemeleri sonuçsuz kaldı:\n${attempts.join("\n")}`,
-        "err"
-      );
-    }
-
     document.querySelectorAll("#station-tabs .tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#station-tabs .tab-btn").forEach(b => b.classList.remove("active"));
@@ -708,10 +577,7 @@ bostancı;
       render();
     });
 
-    document.getElementById("fetch-now-btn").addEventListener("click", fetchViaProxies);
-
     render();
-    fetchViaProxies();
   </script>
 </body>
 </html>

@@ -45,7 +45,7 @@
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 20px 22px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .brand h1 {
@@ -84,6 +84,65 @@
       color: var(--text);
       font-size: 0.95rem;
       margin-top: 2px;
+    }
+
+    .diag-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .diag-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .diag-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .fetch-btn {
+      background: var(--accent);
+      color: #06101d;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .diag-log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .diag-log.ok {
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+
+    .diag-log.err {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
     }
 
     .toolbar {
@@ -307,6 +366,14 @@
       </div>
     </header>
 
+    <section class="diag-box">
+      <div class="diag-top">
+        <span class="diag-title">Otomatik Veri Çekme Durumu</span>
+        <button class="fetch-btn" id="fetch-now-btn" type="button">Şimdi Çek</button>
+      </div>
+      <div class="diag-log" id="fetch-log">Sayfa açılır açılmaz dış kaynak denemesi başlatılıyor...</div>
+    </section>
+
     <div class="toolbar">
       <div class="controls" id="station-tabs">
         <button class="tab-btn active" data-station="ALL">Tümü</button>
@@ -340,6 +407,8 @@
   </div>
 
   <script>
+    const TARGET_URL = "https://ebilet.tcddtasimacilik.gov.tr/trenim-nerede";
+
     const INITIAL_TEXT = `
 söğütlüçeşme;
 22001	ANKARA EKSPRESİ	ANKARA-HALKALI	06:26	-
@@ -503,6 +572,12 @@ bostancı;
 
     const listEl = document.getElementById("train-list");
     const countEl = document.getElementById("count-info");
+    const logEl = document.getElementById("fetch-log");
+
+    function setLog(text, type = "") {
+      logEl.textContent = text;
+      logEl.className = "diag-log" + (type ? ` ${type}` : "");
+    }
 
     function render() {
       const q = searchQuery.trim().toLowerCase();
@@ -547,6 +622,49 @@ bostancı;
       `).join("");
     }
 
+    async function tryFetchSource() {
+      const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      setLog(`[${nowStr}] İstek atılıyor -> ${TARGET_URL}`);
+
+      try {
+        const res = await fetch(TARGET_URL, {
+          method: "GET",
+          mode: "cors",
+          cache: "no-store"
+        });
+
+        const text = await res.text();
+        if (!res.ok) {
+          setLog(
+            `[${nowStr}] HTTP Hata: ${res.status} ${res.statusText}\nİlk 240 karakter:\n${text.slice(0, 240)}`,
+            "err"
+          );
+          return;
+        }
+
+        const parsed = parseTrains(text);
+        if (parsed.length > 0) {
+          allTrains = parsed;
+          render();
+          setLog(`[${nowStr}] Başarılı: ${parsed.length} sefer kaydı okundu ve listeye işlendi.`, "ok");
+        } else {
+          setLog(
+            `[${nowStr}] HTTP ${res.status} yanıt geldi fakat tablo satırı ayrıştırılamadı (sayfa kabuğu/JS uygulama veya farklı yapı).\nİlk 240 karakter:\n${text.slice(0, 240)}`,
+            "err"
+          );
+        }
+      } catch (err) {
+        const isCorsOrNet = err instanceof TypeError;
+        setLog(
+          `[${nowStr}] Tarayıcı İstek Hatası: ${err.name}: ${err.message}\n` +
+          (isCorsOrNet
+            ? "Muhtemel neden: CORS engeli (sunucu github.io kökeninden fetch yanıtına izin vermiyor) veya bağlantı/TLS engeli."
+            : "Beklenmeyen istemci hatası."),
+          "err"
+        );
+      }
+    }
+
     document.querySelectorAll("#station-tabs .tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#station-tabs .tab-btn").forEach(b => b.classList.remove("active"));
@@ -577,7 +695,10 @@ bostancı;
       render();
     });
 
+    document.getElementById("fetch-now-btn").addEventListener("click", tryFetchSource);
+
     render();
+    tryFetchSource();
   </script>
 </body>
 </html>

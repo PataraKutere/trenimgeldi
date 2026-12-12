@@ -368,10 +368,10 @@
 
     <section class="diag-box">
       <div class="diag-top">
-        <span class="diag-title">Otomatik Veri Çekme Durumu</span>
-        <button class="fetch-btn" id="fetch-now-btn" type="button">Şimdi Çek</button>
+        <span class="diag-title">CORS Proxy Veri Çekme Durumu</span>
+        <button class="fetch-btn" id="fetch-now-btn" type="button">Proxy ile Çek</button>
       </div>
-      <div class="diag-log" id="fetch-log">Sayfa açılır açılmaz dış kaynak denemesi başlatılıyor...</div>
+      <div class="diag-log" id="fetch-log">Ücretsiz CORS proxy denemesi başlatılıyor...</div>
     </section>
 
     <div class="toolbar">
@@ -408,6 +408,22 @@
 
   <script>
     const TARGET_URL = "https://ebilet.tcddtasimacilik.gov.tr/trenim-nerede";
+
+    const PROXY_BUILDERS = [
+      {
+        name: "corsproxy.io",
+        buildUrl: (url) => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+        extractText: async (res) => await res.text()
+      },
+      {
+        name: "allorigins.win",
+        buildUrl: (url) => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
+        extractText: async (res) => {
+          const data = await res.json();
+          return typeof data.contents === "string" ? data.contents : "";
+        }
+      }
+    ];
 
     const INITIAL_TEXT = `
 söğütlüçeşme;
@@ -622,47 +638,44 @@ bostancı;
       `).join("");
     }
 
-    async function tryFetchSource() {
+    async function fetchViaProxies() {
       const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      setLog(`[${nowStr}] İstek atılıyor -> ${TARGET_URL}`);
+      const attempts = [];
 
-      try {
-        const res = await fetch(TARGET_URL, {
-          method: "GET",
-          mode: "cors",
-          cache: "no-store"
-        });
+      for (const proxy of PROXY_BUILDERS) {
+        const proxyUrl = proxy.buildUrl(TARGET_URL);
+        try {
+          const res = await fetch(proxyUrl, { method: "GET", cache: "no-store" });
+          const text = await proxy.extractText(res);
 
-        const text = await res.text();
-        if (!res.ok) {
-          setLog(
-            `[${nowStr}] HTTP Hata: ${res.status} ${res.statusText}\nİlk 240 karakter:\n${text.slice(0, 240)}`,
-            "err"
+          if (!res.ok) {
+            attempts.push(`• ${proxy.name}: HTTP ${res.status} (${text.slice(0, 120)})`);
+            continue;
+          }
+
+          const parsed = parseTrains(text);
+          if (parsed.length > 0) {
+            allTrains = parsed;
+            render();
+            setLog(
+              `[${nowStr}] Başarılı (${proxy.name}): ${parsed.length} sefer kaydı ayrıştırıldı.`,
+              "ok"
+            );
+            return;
+          }
+
+          attempts.push(
+            `• ${proxy.name}: HTTP ${res.status} yanıt geldi fakat sefer satırı bulunamadı (ilk 140 karakter: ${text.slice(0, 140)})`
           );
-          return;
+        } catch (err) {
+          attempts.push(`• ${proxy.name}: ${err.name}: ${err.message}`);
         }
-
-        const parsed = parseTrains(text);
-        if (parsed.length > 0) {
-          allTrains = parsed;
-          render();
-          setLog(`[${nowStr}] Başarılı: ${parsed.length} sefer kaydı okundu ve listeye işlendi.`, "ok");
-        } else {
-          setLog(
-            `[${nowStr}] HTTP ${res.status} yanıt geldi fakat tablo satırı ayrıştırılamadı (sayfa kabuğu/JS uygulama veya farklı yapı).\nİlk 240 karakter:\n${text.slice(0, 240)}`,
-            "err"
-          );
-        }
-      } catch (err) {
-        const isCorsOrNet = err instanceof TypeError;
-        setLog(
-          `[${nowStr}] Tarayıcı İstek Hatası: ${err.name}: ${err.message}\n` +
-          (isCorsOrNet
-            ? "Muhtemel neden: CORS engeli (sunucu github.io kökeninden fetch yanıtına izin vermiyor) veya bağlantı/TLS engeli."
-            : "Beklenmeyen istemci hatası."),
-          "err"
-        );
       }
+
+      setLog(
+        `[${nowStr}] Ücretsiz CORS proxy denemeleri sonuçsuz kaldı:\n${attempts.join("\n")}`,
+        "err"
+      );
     }
 
     document.querySelectorAll("#station-tabs .tab-btn").forEach(btn => {
@@ -695,10 +708,10 @@ bostancı;
       render();
     });
 
-    document.getElementById("fetch-now-btn").addEventListener("click", tryFetchSource);
+    document.getElementById("fetch-now-btn").addEventListener("click", fetchViaProxies);
 
     render();
-    tryFetchSource();
+    fetchViaProxies();
   </script>
 </body>
 </html>
